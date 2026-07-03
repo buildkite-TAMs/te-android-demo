@@ -1,0 +1,33 @@
+# Android/Gradle unit tests → Buildkite Test Engine demo pipeline.
+#
+# This covers the Android *JVM unit-test* path: Gradle's `test` task writes JUnit
+# XML, which we upload to Test Engine with curl. It runs in a plain Gradle/JDK
+# image with NO Android SDK or emulator — JVM unit tests don't need one.
+# (Instrumented/UI tests DO need an emulator + Android SDK on a specialised
+# agent; see the README. The import mechanics would be the same.)
+#
+# The upload token comes from a Buildkite cluster secret (ANDROID_ANALYTICS_TOKEN)
+# pulled at job start — never committed. Secret env names can't start with
+# BUILDKITE/BK, hence ANDROID_ANALYTICS_TOKEN.
+#
+# The work lives in a committed script (.buildkite/steps/run.sh). Script contents
+# are NOT interpolated by `buildkite-agent pipeline upload`, so the secret is safe
+# as a plain single-$ inside the script. (If you inline the command in this file
+# instead, escape it as $$ANDROID_ANALYTICS_TOKEN — single-$ would be interpolated
+# to empty at upload time, before the secret exists, and upload nothing.)
+steps:
+  - label: ":android: Gradle unit tests → Test Engine"
+    key: "android-unit"
+    command: ".buildkite/steps/run.sh"
+    secrets:
+      - ANDROID_ANALYTICS_TOKEN
+    plugins:
+      - docker#v5.13.0:
+          image: "gradle:8-jdk17"
+          # Pass the CI env (branch/commit/build id) + the secret into the container.
+          propagate-environment: true
+          environment:
+            - "ANDROID_ANALYTICS_TOKEN"
+            - "RUN_FLAKY_LAB"
+    agents:
+      queue: "aws"
